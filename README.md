@@ -8,14 +8,15 @@
 N траекторий (чередование LLM-генерации и tool calls) на K вычислительных слотах и сравнивает
 политики планирования.
 
-- **Политики:** FIFO, SPT (короткие первыми), LPT (длинные первыми)
+- **Политики:** FIFO, SPT (короткие первыми), LPT (длинные первыми), MAS (по выполненной части)
 - **Режимы:** blocking — слот занят всю траекторию; non-blocking — слот освобождается на время tool call
 - **Метрики:** makespan, среднее и p95 времени завершения, полезная загрузка GPU, простои слотов
-- **Сценарии:** от низкой вариативности до long-tail задержек инструментов; точная и шумная оценка длины
+- **Сценарии:** четыре синтетические нагрузки, калибровка по FreeInference и replay эпизодов отложенной недели
+- **Прогноз:** фиксированная и обновляемая шумная оценка, эмпирический остаток по возрасту и регрессия по истории шагов
 
 Подробное описание модели и ограничений — [`docs/model.md`](docs/model.md).
 
-![Сравнение политик](results/figures/policies.png)
+![Сравнение политик](results/figures/policy_tradeoff.png)
 
 ## Установка
 
@@ -32,11 +33,33 @@ pip install -r requirements.txt
 
 ```bash
 python -m tests.test_engine
+python -m tests.test_stage3
 python -m experiments.run_experiments
 ```
 
-Результаты: `results/results.csv`, `results/noise.csv`, графики в `results/figures/`.
-GPU не нужен, полный прогон занимает ~10 секунд.
+Исходные эксперименты первого этапа сохраняют `results/results.csv`, `results/noise.csv` и исходные графики.
+
+Для калибровки и полной серии экспериментов:
+
+```bash
+python -m tools.trace_stats --split week_2026_05_17 --max-sessions 106
+python -m tools.trace_stats --split week_2026_05_24 --max-sessions 106
+python -m tools.calibrate
+python -m experiments.run_stage3
+python -m experiments.figures
+```
+
+Первый вызов `trace_stats` для каждой недели требует доступа к Hugging Face. В локальном кеше
+сохраняются относительные временные метки и типы переходов; повторный запуск использует кеш.
+Флаг `--refresh` обновляет кеш. GPU не нужен, полная сетка занимает несколько минут.
+
+Результаты анализа и калибровки находятся в `results/trace/`, 36 000 прогонов и их агрегаты с 95% ДИ —
+в `results/stage3/`. Сетка включает N = 100, 250, 500, пять значений K, пять уровней ошибки, два режима,
+десять seed и пять синтетических сценариев плюс replay.
+
+- [Сравнение политик](results/figures/policy_tradeoff.pdf)
+- [Тепловые карты K × σ](results/figures/forecast_heatmap.pdf)
+- [Прогноз остатка и replay на отложенной неделе](results/figures/trace_validation.pdf)
 
 ## Структура
 
@@ -44,9 +67,12 @@ GPU не нужен, полный прогон занимает ~10 секунд
 sim/workload.py        траектории, распределения, сценарии
 sim/engine.py          симуляция: режимы, политики, шумная оценка длины
 sim/metrics.py         метрики
+sim/calibration.py     параметры синтетической нагрузки по трейсу
+sim/forecast.py        прогноз остатка по истории траектории
 tests/                 тесты
 experiments/           прогон экспериментов и графики
 tools/trace_stats.py   статистика FreeInference Agentic Trace
+tools/calibrate.py     калибровка и проверка качества прогноза
 docs/model.md          описание модели
 ```
 

@@ -1,2 +1,7 @@
 .venv/
 __pycache__/
+results/trace/*.jsonl
+results/trace/*.tmp
+/NIR_code.zip
+/НИР ПРОМПТ.pdf
+/НИР ПРОМПТ.txt

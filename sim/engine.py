@@ -51,11 +51,34 @@ def make_estimates(trajs: Sequence[Trajectory], sigma: float, seed: int) -> np.n
     return L * np.exp(sigma * rng.standard_normal(len(L)))
 
 
+def make_refresh_errors(trajs: Sequence[Trajectory], seed: int) -> list[np.ndarray]:
+    initial = np.random.default_rng((seed, 7919)).standard_normal(len(trajs))
+    rng = np.random.default_rng((seed, 104729))
+    return [np.r_[z, rng.standard_normal(t.n_steps - 1)] for t, z in zip(trajs, initial)]
+
+
+def remaining_lengths(tr: Trajectory) -> np.ndarray:
+    durations = np.array(tr.gen, dtype=float)
+    durations[:-1] += tr.tool
+    remaining = np.cumsum(durations[::-1])[::-1]
+    remaining[0] = tr.total_len
+    return remaining
+
+
+def refresh_estimates(trajs: Sequence[Trajectory], sigma: float,
+                      errors: Sequence[np.ndarray]) -> list[np.ndarray]:
+    return [remaining_lengths(t) * np.exp(sigma * z) for t, z in zip(trajs, errors)]
+
+
 def simulate(trajs: Sequence[Trajectory], n_slots: int, policy: str,
-             mode: str = "blocking", est_total=None, record: bool = False) -> SimResult:
-    assert policy in POLICIES and mode in MODES and n_slots >= 1
+             mode: str = "blocking", est_total=None, record: bool = False,
+             est_remaining: Sequence[np.ndarray] | None = None) -> SimResult:
+    assert policy in (*POLICIES, "MAS") and mode in MODES and n_slots >= 1
 
     n = len(trajs)
+    if est_remaining is not None and (len(est_remaining) != n or any(
+            len(r) != tr.n_steps for r, tr in zip(est_remaining, trajs))):
+        raise ValueError("Expected one remaining-time estimate per LLM step")
     est = np.array([t.total_len for t in trajs]) if est_total is None else np.asarray(est_total, float)
     seq = itertools.count()
     ready = []    # (prio, seq, i)
@@ -72,7 +95,10 @@ def simulate(trajs: Sequence[Trajectory], n_slots: int, policy: str,
     def prio(i, t):
         if policy == "FIFO":
             return t
-        rem = max(est[i] - done[i], 0.0)
+        if policy == "MAS":
+            return -done[i]
+        rem = (max(est[i] - done[i], 0.0) if est_remaining is None
+               else est_remaining[i][step[i]])
         return rem if policy == "SPT" else -rem
 
     for i in range(n):

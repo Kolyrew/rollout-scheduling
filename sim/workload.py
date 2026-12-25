@@ -95,7 +95,6 @@ class Scenario:
 
 TOOL_TIMEOUT = 300.0
 
-# TODO: откалибровать по FreeInference trace
 SCENARIOS: dict[str, Scenario] = {
     "low_var": Scenario(
         "low_var", "low variance",

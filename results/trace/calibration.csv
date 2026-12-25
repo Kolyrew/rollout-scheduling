@@ -1,0 +1,2 @@
+steps_mean,steps_p50,steps_max,gen_median,gen_log_sigma,tool_median,tool_log_sigma,tool_cap,zero_tool_ratio
+12.222479721900347,3.0,502,8.337794030222078,0.6982762801837111,3.119446083114126,1.4292757117001735,300.0,0.0
